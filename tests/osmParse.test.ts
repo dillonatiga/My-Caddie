@@ -73,6 +73,13 @@ describe('OSM helpers', () => {
       { type: 'way', id: 7, tags: {}, center: { lat: -37, lon: 175 } },
     ]);
     expect(list.map((c) => c.name)).toEqual(['Alpha Golf Course', 'Zeta Golf Club']);
+    // An area returned with a bounding box only (what `out tags bb` gives) still counts.
+    const fromBox = parseCourseIndex([
+      { type: 'way', id: 8, tags: { name: 'Boxed GC' }, bounds: { minlat: -41.22, minlon: 173.18, maxlat: -41.2, maxlon: 173.2 } },
+    ]);
+    expect(fromBox).toHaveLength(1);
+    expect(fromBox[0].lat).toBeCloseTo(-41.21, 6);
+    expect(fromBox[0].lon).toBeCloseTo(173.19, 6);
     expect(list[1]).toMatchObject({ osmId: 'way/5', city: 'Nelson', bounds: { s: -41.21, n: -41.19 } });
   });
 

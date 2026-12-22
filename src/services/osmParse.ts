@@ -23,7 +23,12 @@ export function parseCourseIndex(elements: OsmElement[]): CourseIndexEntry[] {
   for (const el of elements) {
     const name = el.tags?.name?.trim();
     if (!name) continue;
-    const c = el.center ?? (el.lat != null && el.lon != null ? { lat: el.lat, lon: el.lon } : undefined);
+    // Areas come back with a bounding box only; points come back with lat/lon.
+    const b = el.bounds;
+    const c =
+      el.center ??
+      (b ? { lat: (b.minlat + b.maxlat) / 2, lon: (b.minlon + b.maxlon) / 2 } : undefined) ??
+      (el.lat != null && el.lon != null ? { lat: el.lat, lon: el.lon } : undefined);
     if (!c) continue;
     out.push({
       osmId: `${el.type}/${el.id}`,
@@ -166,11 +171,15 @@ export function parseCourseFeatures(courseId: string, elements: OsmElement[], no
   return { holes, features };
 }
 
-/** Overpass query for every named golf course in New Zealand. */
-export const NZ_COURSES_QUERY = `[out:json][timeout:90];
+/**
+ * Overpass query for every golf course in New Zealand.
+ * `out bb` gives each area's bounding box (needed to download its holes); an
+ * `out` line takes only one geometry option, so the centre is worked out from the box.
+ */
+export const NZ_COURSES_QUERY = `[out:json][timeout:120];
 area["ISO3166-1"="NZ"][admin_level=2]->.nz;
 nwr["leisure"="golf_course"](area.nz);
-out tags center bb;`;
+out tags bb;`;
 
 /** Overpass query for the golf features inside a bounding box. */
 export function featuresQuery(b: { s: number; w: number; n: number; e: number }): string {

@@ -87,10 +87,13 @@ export function Play({ courseId, startHole, holesToPlay }: { courseId: string; s
   const green = h?.green;
   const me = fix ? { lat: fix.lat, lon: fix.lon } : undefined;
 
-  const nearHole = !!(me && h && (h.line || h.tee) && distanceToPolyline(me, h.line ?? [h.tee!, green?.centre ?? h.tee!]) < 120);
-  const gd = me && green ? greenDistances(me, green) : undefined;
-  const from = me && nearHole ? me : h?.tee; // before you reach the hole, show it from the tee
-  const hazards = from && green ? hazardsAhead(from, green.centre, features ?? [], h?.line, 40, (f) => f.source === 'manual' && f.holeNumber === holeNo).slice(0, 5) : [];
+  const nearHole = !!(me && h && (h.line || h.tee) && distanceToPolyline(me, h.line ?? [h.tee!, green?.centre ?? h.tee!]) < 150);
+  // On the hole, everything is measured from you. Anywhere else (car park, at home),
+  // from the tee, so the numbers stay useful and fit on screen.
+  const from = me && nearHole ? me : (h?.tee ?? (me && green && distance(me, green.centre) < 1000 ? me : undefined));
+  const fromTee = !!from && from === h?.tee;
+  const gd = from && green ? greenDistances(from, green) : undefined;
+  const hazards = from && green ? hazardsAhead(from, green.centre, features ?? [], h?.line, 40, (f) => f.source === 'manual' && f.holeNumber === holeNo).slice(0, 3) : [];
 
   // Map view: whole hole from the tee; closer in as you near the green.
   const band = !gd || !nearHole ? 0 : gd.centre > 230 ? 0 : gd.centre > 110 ? 1 : 2;
@@ -115,7 +118,7 @@ export function Play({ courseId, startHole, holesToPlay }: { courseId: string; s
       s.push({ t: 'dot', at: me, color: '#1a7cff', stroke: '#fff', r: 10 });
     }
     if (target && green) {
-      const start = me ?? h?.tee;
+      const start = from;
       if (start) {
         s.push({ t: 'line', pts: [start, target, green.centre], color: '#ffd400', weight: 3 });
         s.push({ t: 'label', at: mid(start, target), html: fmtDist(distance(start, target), u), cls: 'target' });
@@ -163,7 +166,11 @@ export function Play({ courseId, startHole, holesToPlay }: { courseId: string; s
         : 'Finding GPS…';
 
   const lengthM = card?.lengthM ?? (h?.tee && green ? distance(h.tee, green.centre) : undefined);
-  const farAway = gd && !nearHole && gd.centre > 1500;
+  const awayKm = fromTee && me && green ? distance(me, green.centre) / 1000 : undefined;
+  const dFront = fmtDist(gd?.front, u);
+  const dCentre = fmtDist(gd?.centre, u);
+  const dBack = fmtDist(gd?.back, u);
+  const long = Math.max(dFront.length, dCentre.length, dBack.length) >= 4;
 
   return (
     <div class="screen">
@@ -215,27 +222,31 @@ export function Play({ courseId, startHole, holesToPlay }: { courseId: string; s
       </div>
 
       <div class="panel" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
-        <div class="dist" aria-live="polite">
+        <div class={`dist${long ? ' long' : ''}`} aria-live="polite">
           <div class="front">
-            <div class="n">{fmtDist(gd?.front, u)}</div>
+            <div class="n">{dFront}</div>
             <div class="l">Front</div>
           </div>
           <div class="centre">
-            <div class="n">{fmtDist(gd?.centre, u)}</div>
+            <div class="n">{dCentre}</div>
             <div class="l">Centre ({unitLabel(u)})</div>
           </div>
           <div class="back">
-            <div class="n">{fmtDist(gd?.back, u)}</div>
+            <div class="n">{dBack}</div>
             <div class="l">Back</div>
           </div>
         </div>
-        {farAway && <p class="muted" style="text-align:center;margin:6px 0 0">You're {(gd!.centre / 1000).toFixed(1)} km from this green.</p>}
+        {fromTee && (
+          <p class="note">
+            From the tee{awayKm != null ? ` · you're ${awayKm < 10 ? awayKm.toFixed(1) : Math.round(awayKm)} km away` : ''}
+          </p>
+        )}
 
         {target && green && (
           <div class="target-row">
             <div>
-              <b>{fmtDist(distance(me ?? h?.tee ?? target, target), u)}</b>
-              <span>{me ? 'To target' : 'Tee to target'}</span>
+              <b>{fmtDist(distance(from ?? target, target), u)}</b>
+              <span>{fromTee ? 'Tee to target' : 'To target'}</span>
             </div>
             <div>
               <b>{fmtDist(distance(target, green.centre), u)}</b>

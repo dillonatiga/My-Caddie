@@ -57,8 +57,15 @@ export function MapView({ shapes, view, onTap, onMove, class: cls }: MapViewProp
       const c = m.getCenter();
       moveRef.current?.({ lat: c.lat, lon: c.lng });
     });
+    // Once you drag or pinch the map, leave your view alone until the next hole.
+    m.on('dragstart', () => (userMoved.current = true));
+    el.current!.addEventListener('touchstart', (e) => e.touches.length > 1 && (userMoved.current = true), { passive: true });
     map.current = m;
-    const ro = new ResizeObserver(() => m.invalidateSize());
+    // When the space for the map changes (the panel below grows), frame the hole again.
+    const ro = new ResizeObserver(() => {
+      m.invalidateSize();
+      if (!userMoved.current) fitRef.current();
+    });
     ro.observe(el.current!);
     return () => {
       ro.disconnect();
@@ -72,10 +79,12 @@ export function MapView({ shapes, view, onTap, onMove, class: cls }: MapViewProp
     tiles.current = L.tileLayer(img.url, { maxNativeZoom: img.maxNativeZoom, maxZoom: 21, attribution: img.attribution, crossOrigin: true }).addTo(m);
   }, [img.url]);
 
-  useEffect(() => {
-    const m = map.current!;
+  const userMoved = useRef(false);
+  const fitRef = useRef(() => {});
+  fitRef.current = () => {
+    const m = map.current;
     const pts = view.points;
-    if (pts.length === 0) return;
+    if (!m || pts.length === 0) return;
     const bearing = view.bearing ?? 0;
     // leaflet-rotate turns the picture clockwise by its bearing, so turn the other way to bring `bearing` to the top.
     m.setBearing?.((360 - bearing) % 360);
@@ -86,6 +95,11 @@ export function MapView({ shapes, view, onTap, onMove, class: cls }: MapViewProp
       const f = fitRotated(pts, bearing, size.x || 360, size.y || 400);
       m.setView(toLL(f.centre), f.zoom, { animate: false });
     }
+  };
+
+  useEffect(() => {
+    userMoved.current = false;
+    fitRef.current();
   }, [view.key]);
 
   useEffect(() => {
